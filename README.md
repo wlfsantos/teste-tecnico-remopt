@@ -4,6 +4,10 @@ Teste técnico de estágio em desenvolvimento web. Uma lojinha de tecnologia e c
 (roteador Wi-Fi, chip 5G, cabos, carregador, fone, power bank...). A pessoa vê os produtos, monta o
 carrinho, entra na conta e finaliza a compra; a compra é gravada no banco e o estoque diminui.
 
+**Versão online:** https://teste-tecnico-remopt.vercel.app (tela na Vercel, API no Render, banco no Neon).
+A API gratuita do Render "dorme" sem uso, então o primeiro acesso pode levar cerca de 1 minuto.
+Para avaliar, o jeito principal continua sendo o `docker compose up --build` descrito abaixo.
+
 | Camada | Tecnologia |
 | --- | --- |
 | Backend | Node.js 24, TypeScript, Express 5, Zod, JWT |
