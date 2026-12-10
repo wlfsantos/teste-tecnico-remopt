@@ -1,0 +1,21 @@
+# Deploy da API no Render (https://render.com), usando o mesmo Dockerfile do docker-compose.
+# O banco fica no Neon (PostgreSQL gratuito): cole a connection string em DATABASE_URL.
+services:
+  - type: web
+    name: conecta-mercado-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false # preencher no painel com a URL do Neon
+      - key: JWT_SECRET
+        generateValue: true # o Render gera um segredo aleatório
+      - key: ADMIN_PASSWORD
+        sync: false # senha do admin criado pelo seed
+      - key: CORS_ORIGIN
+        sync: false # endereço do frontend na Vercel, ex.: https://conecta-mercado.vercel.app

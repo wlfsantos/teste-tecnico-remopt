@@ -18,6 +18,10 @@ async function waitForDatabase(attempts = 10) {
 }
 
 async function main() {
+  // Em produção, o segredo do JWT precisa vir do ambiente (senão qualquer um forjaria tokens).
+  if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+    throw new Error('Defina a variável JWT_SECRET em produção.');
+  }
   await waitForDatabase();
   await setupDatabase({ seed: true });
 
