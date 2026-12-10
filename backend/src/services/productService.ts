@@ -1,5 +1,7 @@
 import { Op } from 'sequelize';
+import { AppError } from '../errors/AppError';
 import { Product } from '../models';
+import type { ProductInput } from '../validation/productSchemas';
 
 export type ProductDTO = {
   id: number;
@@ -52,4 +54,16 @@ export async function listProducts(params: {
     total: count,
     totalPages: Math.max(1, Math.ceil(count / params.pageSize)),
   };
+}
+
+export async function createProduct(input: ProductInput): Promise<ProductDTO> {
+  return toProductDTO(await Product.create(input));
+}
+
+export async function updateProduct(id: number, input: ProductInput): Promise<ProductDTO> {
+  const product = await Product.findByPk(id);
+  if (!product) throw new AppError(404, `Produto não encontrado (id: ${id}).`);
+  // Compras em andamento travam a linha do produto (FOR UPDATE); este UPDATE espera elas terminarem.
+  await product.update(input);
+  return toProductDTO(product);
 }

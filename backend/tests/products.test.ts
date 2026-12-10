@@ -1,5 +1,14 @@
 import request from 'supertest';
-import { app, closeDatabase, productFixtures, resetDatabase, setupTestDatabase } from './helpers';
+import {
+  app,
+  authHeader,
+  closeDatabase,
+  Product,
+  productFixtures,
+  resetDatabase,
+  setupTestDatabase,
+  users,
+} from './helpers';
 
 beforeAll(setupTestDatabase);
 beforeEach(resetDatabase);
@@ -37,5 +46,50 @@ describe('GET /products', () => {
       'Adesivo 10 centavos',
       'Adesivo 20 centavos',
     ]);
+  });
+});
+
+describe('administração de produtos', () => {
+  const novo = { name: 'Antena 4G externa', priceCents: 15990, stock: 7 };
+
+  it('admin cadastra produto (201)', async () => {
+    const res = await request(app).post('/products').set(authHeader(users.admin)).send(novo);
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject(novo);
+    expect(await Product.count()).toBe(productFixtures.length + 1);
+  });
+
+  it('admin edita nome, preço e estoque (200)', async () => {
+    const res = await request(app)
+      .put('/products/5')
+      .set(authHeader(users.admin))
+      .send({ name: 'Modem 5G', priceCents: 29990, stock: 3 });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: 5, name: 'Modem 5G', priceCents: 29990, stock: 3 });
+  });
+
+  it('exige login (401) e papel de admin (403)', async () => {
+    expect((await request(app).post('/products').send(novo)).status).toBe(401);
+    expect((await request(app).post('/products').set(authHeader(users.ana)).send(novo)).status).toBe(403);
+    expect((await request(app).put('/products/1').set(authHeader(users.ana)).send(novo)).status).toBe(403);
+    expect(await Product.count()).toBe(productFixtures.length);
+  });
+
+  it.each([
+    ['nome vazio', { ...novo, name: '' }],
+    ['preço negativo', { ...novo, priceCents: -1 }],
+    ['preço com centavos quebrados', { ...novo, priceCents: 10.5 }],
+    ['estoque negativo', { ...novo, stock: -3 }],
+    ['estoque como texto', { ...novo, stock: 'dez' }],
+  ])('recusa %s (400)', async (_case, body) => {
+    const res = await request(app).post('/products').set(authHeader(users.admin)).send(body);
+    expect(res.status).toBe(400);
+  });
+
+  it('responde 404 ao editar produto inexistente', async () => {
+    const res = await request(app).put('/products/999').set(authHeader(users.admin)).send(novo);
+    expect(res.status).toBe(404);
   });
 });
