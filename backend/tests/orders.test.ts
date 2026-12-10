@@ -194,6 +194,14 @@ describe('GET /orders (histórico)', () => {
     const res = await request(app).get('/orders');
     expect(res.body[0].items[0].unitPriceCents).toBe(34990);
   });
+
+  it('mantém o nome da época mesmo se o produto for renomeado depois', async () => {
+    await request(app).post('/orders').send({ items: [{ productId: 1, quantity: 1 }] });
+    await Product.update({ name: 'Roteador novo' }, { where: { id: 1 } });
+
+    const res = await request(app).get('/orders');
+    expect(res.body[0].items[0].productName).toBe('Roteador Wi-Fi');
+  });
 });
 
 describe('GET /products', () => {

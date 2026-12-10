@@ -77,12 +77,13 @@ export async function createOrder(input: CheckoutInput): Promise<OrderDTO> {
     //    Tudo em centavos inteiros, então não há erro de arredondamento.
     const totalCents = products.reduce((sum, p) => sum + p.priceCents * requested.get(p.id)!, 0);
 
-    // 6. Registra a compra e os itens, com o preço unitário deste momento.
+    // 6. Registra a compra e os itens, com o nome e o preço unitário deste momento.
     const order = await Order.create({ totalCents }, { transaction });
     await OrderItem.bulkCreate(
       products.map((p) => ({
         orderId: order.id,
         productId: p.id,
+        productName: p.name,
         quantity: requested.get(p.id)!,
         unitPriceCents: p.priceCents,
       })),
@@ -101,11 +102,7 @@ export async function createOrder(input: CheckoutInput): Promise<OrderDTO> {
   return getOrder(orderId);
 }
 
-const includeItems = {
-  model: OrderItem,
-  as: 'items',
-  include: [{ model: Product, as: 'product', attributes: ['id', 'name'] }],
-};
+const includeItems = { model: OrderItem, as: 'items' };
 
 function toOrderDTO(order: Order): OrderDTO {
   return {
@@ -114,7 +111,7 @@ function toOrderDTO(order: Order): OrderDTO {
     totalCents: order.totalCents,
     items: (order.items ?? []).map((item) => ({
       productId: item.productId,
-      productName: item.product?.name ?? '(produto removido)',
+      productName: item.productName,
       quantity: item.quantity,
       unitPriceCents: item.unitPriceCents,
       subtotalCents: item.unitPriceCents * item.quantity,
