@@ -2,6 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
+import { adminRouter } from './routes/admin.routes';
 import { authRouter } from './routes/auth.routes';
 import { ordersRouter } from './routes/orders.routes';
 import { productsRouter } from './routes/products.routes';
@@ -22,6 +23,7 @@ export function createApp() {
   app.use('/auth', authRouter);
   app.use('/products', productsRouter);
   app.use('/orders', ordersRouter);
+  app.use('/admin', adminRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

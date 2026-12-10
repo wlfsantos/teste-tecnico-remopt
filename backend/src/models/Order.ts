@@ -21,6 +21,7 @@ export class Order extends Model<InferAttributes<Order>, InferCreationAttributes
   declare updatedAt: CreationOptional<Date>;
 
   declare items?: NonAttribute<OrderItem[]>;
+  declare user?: NonAttribute<User>;
 }
 
 Order.init(

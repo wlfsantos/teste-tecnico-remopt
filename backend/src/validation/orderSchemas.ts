@@ -32,3 +32,20 @@ export const idempotencyKeySchema = z
   .min(1, { error: 'Idempotency-Key não pode ser vazio.' })
   .max(100, { error: 'Idempotency-Key pode ter no máximo 100 caracteres.' })
   .optional();
+
+// Query string do GET /admin/orders (histórico de todos os clientes, só admin).
+// search procura no nome ou no e-mail de quem comprou.
+export const listAllOrdersQuerySchema = z.object({
+  search: z.string().max(100, { error: 'A busca pode ter no máximo 100 caracteres.' }).optional(),
+  page: z.coerce
+    .number({ error: 'page deve ser um número.' })
+    .int({ error: 'page deve ser um número inteiro.' })
+    .min(1, { error: 'page deve ser maior ou igual a 1.' })
+    .default(1),
+  pageSize: z.coerce
+    .number({ error: 'pageSize deve ser um número.' })
+    .int({ error: 'pageSize deve ser um número inteiro.' })
+    .min(1, { error: 'pageSize deve ser maior ou igual a 1.' })
+    .max(100, { error: 'pageSize pode ser no máximo 100.' })
+    .default(10),
+});

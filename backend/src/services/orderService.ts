@@ -1,7 +1,7 @@
-import { UniqueConstraintError } from 'sequelize';
+import { Op, UniqueConstraintError } from 'sequelize';
 import { sequelize } from '../database/connection';
 import { AppError } from '../errors/AppError';
-import { Order, OrderItem, Product } from '../models';
+import { Order, OrderItem, Product, User } from '../models';
 import type { CheckoutInput } from '../validation/orderSchemas';
 
 export type OrderDTO = {
@@ -178,4 +178,68 @@ export async function getOrder(id: number, userId: number): Promise<OrderDTO> {
   });
   if (!order) throw new AppError(404, `Compra não encontrada (id: ${id}).`);
   return toOrderDTO(order);
+}
+
+// ---------------------------------------------------------------------------
+// Administração: histórico de compras de TODOS os usuários (só admin chega aqui).
+// ---------------------------------------------------------------------------
+
+export type AdminOrderDTO = OrderDTO & {
+  customer: { id: number; name: string; email: string };
+};
+
+export type AdminOrderPage = {
+  items: AdminOrderDTO[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
+
+/**
+ * Lista as compras de todos os clientes, mais recentes primeiro, com quem comprou.
+ * Busca opcional por nome ou e-mail do cliente e paginação (LIMIT/OFFSET).
+ *
+ * Feito em dois passos de propósito: primeiro pega a página de compras (com o cliente,
+ * que é 1 para 1); depois busca os itens só dessas compras. Assim o LIMIT conta compras,
+ * e não linhas de itens.
+ */
+export async function listAllOrders(params: {
+  search?: string;
+  page: number;
+  pageSize: number;
+}): Promise<AdminOrderPage> {
+  const term = params.search?.trim();
+  const userWhere = term
+    ? { [Op.or]: [{ name: { [Op.iLike]: `%${term}%` } }, { email: { [Op.iLike]: `%${term}%` } }] }
+    : undefined;
+
+  const { rows, count } = await Order.findAndCountAll({
+    include: [{ model: User, as: 'user', attributes: ['id', 'name', 'email'], where: userWhere, required: true }],
+    order: [
+      ['createdAt', 'DESC'],
+      ['id', 'DESC'],
+    ],
+    limit: params.pageSize,
+    offset: (params.page - 1) * params.pageSize,
+  });
+
+  const items = await OrderItem.findAll({
+    where: { orderId: rows.map((order) => order.id) },
+    order: [['id', 'ASC']],
+  });
+
+  return {
+    items: rows.map((order) => {
+      order.items = items.filter((item) => item.orderId === order.id);
+      return {
+        ...toOrderDTO(order),
+        customer: { id: order.user!.id, name: order.user!.name, email: order.user!.email },
+      };
+    }),
+    page: params.page,
+    pageSize: params.pageSize,
+    total: count,
+    totalPages: Math.max(1, Math.ceil(count / params.pageSize)),
+  };
 }
