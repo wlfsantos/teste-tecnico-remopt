@@ -1,3 +1,4 @@
+import { UniqueConstraintError } from 'sequelize';
 import { sequelize } from '../database/connection';
 import { AppError } from '../errors/AppError';
 import { Order, OrderItem, Product } from '../models';
@@ -23,12 +24,47 @@ export type StockProblem = {
   requested: number;
 };
 
+export type CreateOrderResult = { order: OrderDTO; created: boolean };
+
 /**
  * Finaliza uma compra. É TUDO OU NADA:
  * tudo roda dentro de uma transação do PostgreSQL; se qualquer passo lançar erro,
  * o Sequelize faz ROLLBACK e nada é gravado (nem a compra, nem a baixa de estoque).
+ *
+ * Com idempotencyKey: se essa chave já gerou uma compra deste usuário, devolve a mesma
+ * compra (created: false) em vez de comprar de novo.
  */
-export async function createOrder(userId: number, input: CheckoutInput): Promise<OrderDTO> {
+export async function createOrder(
+  userId: number,
+  input: CheckoutInput,
+  idempotencyKey?: string,
+): Promise<CreateOrderResult> {
+  // 0. Pedido repetido? Devolve a compra que essa chave já gerou.
+  if (idempotencyKey) {
+    const existing = await findByIdempotencyKey(userId, idempotencyKey);
+    if (existing) return { order: existing, created: false };
+  }
+
+  try {
+    const order = await placeOrder(userId, input, idempotencyKey);
+    return { order, created: true };
+  } catch (error) {
+    // Dois pedidos com a mesma chave ao mesmo tempo: o índice UNIQUE do banco barra o segundo
+    // (com ROLLBACK, então o estoque não muda) e devolvemos a compra do primeiro.
+    if (idempotencyKey && error instanceof UniqueConstraintError) {
+      const existing = await findByIdempotencyKey(userId, idempotencyKey);
+      if (existing) return { order: existing, created: false };
+    }
+    throw error;
+  }
+}
+
+async function findByIdempotencyKey(userId: number, idempotencyKey: string) {
+  const order = await Order.findOne({ where: { userId, idempotencyKey }, attributes: ['id'] });
+  return order ? getOrder(order.id, userId) : null;
+}
+
+async function placeOrder(userId: number, input: CheckoutInput, idempotencyKey?: string): Promise<OrderDTO> {
   // 1. Junta itens repetidos (ex.: produto 1 duas vezes vira uma linha só com a soma).
   const requested = new Map<number, number>();
   for (const item of input.items) {
@@ -78,7 +114,7 @@ export async function createOrder(userId: number, input: CheckoutInput): Promise
     const totalCents = products.reduce((sum, p) => sum + p.priceCents * requested.get(p.id)!, 0);
 
     // 6. Registra a compra e os itens, com o nome e o preço unitário deste momento.
-    const order = await Order.create({ userId, totalCents }, { transaction });
+    const order = await Order.create({ userId, totalCents, idempotencyKey: idempotencyKey ?? null }, { transaction });
     await OrderItem.bulkCreate(
       products.map((p) => ({
         orderId: order.id,

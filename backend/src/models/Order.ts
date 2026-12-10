@@ -16,6 +16,7 @@ export class Order extends Model<InferAttributes<Order>, InferCreationAttributes
   declare id: CreationOptional<number>;
   declare userId: ForeignKey<User['id']>;
   declare totalCents: number;
+  declare idempotencyKey: CreationOptional<string | null>;
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
 
@@ -26,6 +27,7 @@ Order.init(
   {
     id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
     totalCents: { type: DataTypes.INTEGER, allowNull: false },
+    idempotencyKey: { type: DataTypes.STRING(100), allowNull: true },
     createdAt: DataTypes.DATE,
     updatedAt: DataTypes.DATE,
   },

@@ -231,3 +231,65 @@ describe('login e dono da compra', () => {
     expect(own.status).toBe(200);
   });
 });
+
+describe('chave de idempotência (Idempotency-Key)', () => {
+  const body = { items: [{ productId: 1, quantity: 1 }] };
+
+  it('repetir o pedido com a mesma chave não cria outra compra', async () => {
+    const first = await request(app).post('/orders').set(asAna).set('Idempotency-Key', 'chave-1').send(body);
+    const second = await request(app).post('/orders').set(asAna).set('Idempotency-Key', 'chave-1').send(body);
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(200);
+    expect(second.headers['idempotent-replayed']).toBe('true');
+    expect(second.body.id).toBe(first.body.id);
+    expect(await Order.count()).toBe(1);
+    expect(await stockOf(1)).toBe(4); // baixou só uma vez
+  });
+
+  it('mesma chave enviada várias vezes ao mesmo tempo gera uma única compra', async () => {
+    const responses = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        request(app).post('/orders').set(asAna).set('Idempotency-Key', 'duplo-clique').send(body),
+      ),
+    );
+
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 200, 200, 201]);
+    expect(new Set(responses.map((r) => r.body.id)).size).toBe(1);
+    expect(await Order.count()).toBe(1);
+    expect(await stockOf(1)).toBe(4);
+  });
+
+  it('chaves diferentes geram compras diferentes', async () => {
+    await request(app).post('/orders').set(asAna).set('Idempotency-Key', 'a').send(body);
+    await request(app).post('/orders').set(asAna).set('Idempotency-Key', 'b').send(body);
+
+    expect(await Order.count()).toBe(2);
+  });
+
+  it('a mesma chave de outra pessoa não devolve a compra alheia', async () => {
+    const ana = await request(app).post('/orders').set(asAna).set('Idempotency-Key', 'igual').send(body);
+    const bruno = await request(app).post('/orders').set(asBruno).set('Idempotency-Key', 'igual').send(body);
+
+    expect(bruno.status).toBe(201);
+    expect(bruno.body.id).not.toBe(ana.body.id);
+  });
+
+  it('compra recusada por estoque não "gasta" a chave', async () => {
+    const tooMany = { items: [{ productId: 2, quantity: 99 }] };
+    const refused = await request(app).post('/orders').set(asAna).set('Idempotency-Key', 'k').send(tooMany);
+    const retry = await request(app)
+      .post('/orders')
+      .set(asAna)
+      .set('Idempotency-Key', 'k')
+      .send({ items: [{ productId: 2, quantity: 1 }] });
+
+    expect(refused.status).toBe(409);
+    expect(retry.status).toBe(201);
+  });
+
+  it('recusa chave longa demais (400)', async () => {
+    const res = await request(app).post('/orders').set(asAna).set('Idempotency-Key', 'x'.repeat(101)).send(body);
+    expect(res.status).toBe(400);
+  });
+});

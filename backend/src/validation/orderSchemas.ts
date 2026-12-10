@@ -24,3 +24,11 @@ export const checkoutSchema = z.object({
 });
 
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
+
+// Cabeçalho Idempotency-Key (opcional): um texto curto, normalmente um UUID gerado pelo frontend.
+export const idempotencyKeySchema = z
+  .string()
+  .trim()
+  .min(1, { error: 'Idempotency-Key não pode ser vazio.' })
+  .max(100, { error: 'Idempotency-Key pode ter no máximo 100 caracteres.' })
+  .optional();
