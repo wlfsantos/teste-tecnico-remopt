@@ -18,7 +18,7 @@ export const up: MigrationFn<QueryInterface> = async ({ context: queryInterface 
     {
       name: 'Cliente Exemplo',
       email: 'cliente@conecta.dev',
-      password_hash: await hashPassword('cliente123'),
+      password_hash: await hashPassword(env.customerPassword),
       role: 'customer',
       created_at: now,
       updated_at: now,

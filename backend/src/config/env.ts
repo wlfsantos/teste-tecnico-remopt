@@ -16,6 +16,8 @@ export const env = {
     secret: process.env.JWT_SECRET ?? 'segredo-de-desenvolvimento-troque-em-producao',
     expiresIn: process.env.JWT_EXPIRES_IN ?? '7d',
   },
-  // Senha do admin criado pelo seed. Em produção, defina ADMIN_PASSWORD.
-  adminPassword: process.env.ADMIN_PASSWORD ?? 'admin123',
+  // Senhas dos usuários de exemplo criados pelo seed. Em produção, defina ADMIN_PASSWORD.
+  // (Evitamos senhas comuns como "admin123": o navegador avisa que elas já vazaram.)
+  adminPassword: process.env.ADMIN_PASSWORD ?? 'Conecta-Admin-2026',
+  customerPassword: process.env.CUSTOMER_PASSWORD ?? 'Conecta-Cliente-2026',
 };
