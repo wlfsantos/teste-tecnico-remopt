@@ -36,15 +36,19 @@ registrados no banco (`SequelizeMeta` e `SequelizeData`), então não rodam de n
 
 | Usuário de exemplo | E-mail | Senha | Pode |
 | --- | --- | --- | --- |
-| Administrador | `admin@conecta.dev` | `admin123` | comprar e cadastrar/editar produtos em `/admin` |
-| Cliente | `cliente@conecta.dev` | `cliente123` | comprar e ver o próprio histórico |
+| Administrador | `admin@conecta.dev` | `Conecta-Admin-2026` | comprar, cadastrar/editar produtos e ver as compras de todos os clientes em `/admin` |
+| Cliente | `cliente@conecta.dev` | `Conecta-Cliente-2026` | comprar e ver o próprio histórico |
+
+As senhas vêm de `ADMIN_PASSWORD` e `CUSTOMER_PASSWORD` (esses valores são o padrão local). As primeiras
+senhas de exemplo (`admin123`, `cliente123`) estavam em listas de senhas vazadas e o navegador avisava;
+o seed `20261210-03-update-sample-passwords` troca essas senhas em bancos que já existiam.
 
 Também dá para criar uma conta nova na tela "Entrar". Para começar do zero (apagar o banco):
 `docker compose down -v`.
 
 ## Como rodar os testes
 
-**Backend** (51 testes), com o banco rodando (por exemplo, depois do `docker compose up`), em outro terminal:
+**Backend** (59 testes), com o banco rodando (por exemplo, depois do `docker compose up`), em outro terminal:
 
 ```bash
 docker compose run --rm backend npm test
@@ -62,8 +66,11 @@ aplicação. Arquivos em `backend/tests/`:
 - `auth.test.ts`: cadastro, e-mail repetido (409), dados inválidos (400), login, senha errada (401),
   ninguém vira admin pelo cadastro, senha guardada só como hash.
 - `products.test.ts`: listagem, paginação, busca, cadastro e edição só por admin (401/403), validação.
+- `admin.test.ts`: compras de todos os clientes com quem comprou, busca por nome/e-mail, paginação que
+  conta compras (não itens), 401 sem login e 403 para cliente.
+- `seeders.test.ts`: o seed troca as senhas de exemplo antigas e não mexe numa senha que já foi mudada.
 
-**Frontend** (29 testes), sem instalar nada além do Docker:
+**Frontend** (32 testes), sem instalar nada além do Docker:
 
 ```bash
 docker build --target build -t mercado-web-build ./frontend
@@ -168,6 +175,13 @@ Histórico do usuário logado, mais recentes primeiro. `200` com uma lista no me
 Uma compra do usuário logado. `200` com a compra, `400` id inválido, `404` se não existir **ou for de
 outra pessoa** (não revela que existe).
 
+#### 👑 `GET /admin/orders?search=ana&page=1&pageSize=10`
+Compras de **todos** os clientes, mais recentes primeiro, só para administrador (`401` sem login, `403`
+para cliente). `search` (opcional) procura no nome ou no e-mail de quem comprou; `pageSize` vai de 1 a
+100 (padrão 10). `200` com `{ items, page, pageSize, total, totalPages }`, onde cada item é uma compra no
+formato acima mais `customer: { id, name, email }`. A paginação conta compras, não itens: primeiro busca a
+página de compras (com o cliente) e depois os itens só dessas compras.
+
 ## Caminho de uma compra, da tela ao banco
 
 1. **Tela** (`frontend/src/components/CartPanel.tsx`): sem login, o botão vira "Entrar para finalizar"
@@ -248,7 +262,7 @@ backend/
     config/env.ts          variáveis de ambiente
     database/              conexão, migrações, seeds e o runner (Umzug)
     models/                Product, Order, OrderItem, User e relacionamentos
-    routes/                rotas /auth, /products e /orders
+    routes/                rotas /auth, /products, /orders e /admin
     services/              regras de negócio (a compra fica em orderService.ts)
     validation/            schemas Zod da entrada
     middlewares/           autenticação (requireAuth/requireAdmin) e tratamento de erros
@@ -286,7 +300,7 @@ No plano gratuito, a API do Render "dorme" sem uso e a primeira requisição pod
 
 - Guardar o token em cookie `httpOnly` (mais protegido contra XSS do que o localStorage) e ter refresh token.
 - Limitar tentativas de login (rate limiting) para dificultar força bruta.
-- Na área de admin: excluir/desativar produtos e ver as compras de todos os clientes.
+- Na área de admin: excluir/desativar produtos e filtrar as compras por data.
 - Testes de ponta a ponta (Playwright) cobrindo o fluxo completo no navegador.
 - Pagamento de verdade e status do pedido (pago, enviado, entregue).
 
