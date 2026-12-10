@@ -1,7 +1,7 @@
 'use client';
 
 import SearchIcon from '@mui/icons-material/Search';
-import { Alert, Box, CircularProgress, Grid, InputAdornment, TextField, Typography } from '@mui/material';
+import { Alert, Box, CircularProgress, Grid, InputAdornment, Pagination, TextField, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 import { CartPanel } from '@/components/CartPanel';
 import { OrderConfirmationDialog } from '@/components/OrderConfirmationDialog';
@@ -11,13 +11,14 @@ import { fetchProducts } from '@/store/productsSlice';
 
 export default function StorePage() {
   const dispatch = useAppDispatch();
-  const { items: products, status, error } = useAppSelector((s) => s.products);
+  const { items: products, status, error, query, totalPages } = useAppSelector((s) => s.products);
   const [search, setSearch] = useState('');
 
   // Busca os produtos ao abrir a página e quando a busca muda
   // (espera 300 ms depois da última tecla para não chamar a API a cada letra).
   useEffect(() => {
-    const timer = setTimeout(() => dispatch(fetchProducts(search)), 300);
+    // Busca nova sempre volta para a página 1.
+    const timer = setTimeout(() => dispatch(fetchProducts({ search, page: 1 })), 300);
     return () => clearTimeout(timer);
   }, [dispatch, search]);
 
@@ -71,10 +72,21 @@ export default function StorePage() {
               )}
             </Grid>
           )}
+
+          {totalPages > 1 && (
+            <Box sx={{ display: 'flex', justifyContent: 'center', mt: 3 }}>
+              <Pagination
+                color="primary"
+                count={totalPages}
+                page={query.page}
+                onChange={(_, page) => dispatch(fetchProducts({ page }))}
+              />
+            </Box>
+          )}
         </Grid>
 
         <Grid size={{ xs: 12, md: 4 }}>
-          <CartPanel search={search} />
+          <CartPanel />
         </Grid>
       </Grid>
 

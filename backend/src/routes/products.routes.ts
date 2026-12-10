@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { listProducts } from '../services/productService';
+import { listProductsQuerySchema } from '../validation/productSchemas';
 
 export const productsRouter = Router();
 
-// GET /products?search=wifi
+// GET /products?search=wifi&page=1&pageSize=12
 productsRouter.get('/', async (req, res) => {
-  const search = typeof req.query.search === 'string' ? req.query.search : undefined;
-  res.json(await listProducts(search));
+  const query = listProductsQuerySchema.parse(req.query);
+  res.json(await listProducts(query));
 });

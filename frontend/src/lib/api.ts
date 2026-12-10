@@ -9,6 +9,16 @@ export type Product = {
   stock: number;
 };
 
+export type ProductPage = {
+  items: Product[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
+
+export type ProductQuery = { search: string; page: number; pageSize: number };
+
 export type OrderItem = {
   productId: number;
   productName: string;
@@ -57,8 +67,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  listProducts: (search = '') =>
-    request<Product[]>(`/products${search ? `?search=${encodeURIComponent(search)}` : ''}`),
+  listProducts: ({ search, page, pageSize }: ProductQuery) => {
+    const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (search.trim()) params.set('search', search.trim());
+    return request<ProductPage>(`/products?${params}`);
+  },
   listOrders: () => request<Order[]>('/orders'),
   createOrder: (items: CheckoutItem[]) =>
     request<Order>('/orders', { method: 'POST', body: JSON.stringify({ items }) }),

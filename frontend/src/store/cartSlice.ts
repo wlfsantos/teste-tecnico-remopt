@@ -72,7 +72,8 @@ const cartSlice = createSlice({
       // Sempre que a lista de produtos chega da API, atualiza preço e estoque
       // dos itens do carrinho e corta quantidades que passaram do estoque.
       .addCase(fetchProducts.fulfilled, (state, action) => {
-        for (const product of action.payload) {
+        const products = action.payload.items;
+        for (const product of products) {
           const item = state.items.find((i) => i.productId === product.id);
           if (!item) continue;
           item.name = product.name;
@@ -81,7 +82,7 @@ const cartSlice = createSlice({
           if (product.stock > 0) item.quantity = clamp(item.quantity, product.stock);
         }
         // Produto que esgotou sai do carrinho.
-        const soldOut = new Set(action.payload.filter((p) => p.stock <= 0).map((p) => p.id));
+        const soldOut = new Set(products.filter((p) => p.stock <= 0).map((p) => p.id));
         state.items = state.items.filter((i) => !soldOut.has(i.productId));
       });
   },
