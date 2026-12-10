@@ -81,6 +81,8 @@ Ou, com Node instalado: `cd frontend && npm ci && npm test`. Arquivos em `fronte
 dinheiro, regras do carrinho (`cartSlice`), `CartPanel` (subtotal/total, limite de estoque, login antes
 de comprar, mensagem de falta de estoque, carrinho esvaziado após a compra) e `ProductCard`.
 
+Logs completos de uma execução de todos os testes, a partir de um clone limpo: [`docs/test-logs/`](docs/test-logs/).
+
 A cada push, o GitHub Actions (`.github/workflows/ci.yml`) roda os testes do backend (com um PostgreSQL
 de serviço), os testes e o build do frontend, e o `docker compose build`.
 
