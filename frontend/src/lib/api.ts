@@ -34,6 +34,17 @@ export type Order = {
   items: OrderItem[];
 };
 
+/** Compra vista pelo administrador: inclui quem comprou. */
+export type AdminOrder = Order & { customer: { id: number; name: string; email: string } };
+
+export type AdminOrderPage = {
+  items: AdminOrder[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
+
 export type User = { id: number; name: string; email: string; role: 'customer' | 'admin' };
 export type AuthResult = { token: string; user: User };
 
@@ -96,6 +107,13 @@ export const api = {
     request<Product>('/products', { method: 'POST', body: product, token }),
   updateProduct: (token: string, id: number, product: ProductInput) =>
     request<Product>(`/products/${id}`, { method: 'PUT', body: product, token }),
+
+  // Compras de todos os clientes (só administrador). search = nome ou e-mail do cliente.
+  listAllOrders: (token: string, { search, page, pageSize }: ProductQuery) => {
+    const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (search.trim()) params.set('search', search.trim());
+    return request<AdminOrderPage>(`/admin/orders?${params}`, { token });
+  },
 
   // Conta
   register: (input: { name: string; email: string; password: string }) =>

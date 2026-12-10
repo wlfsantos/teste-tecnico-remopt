@@ -11,15 +11,18 @@ import {
   IconButton,
   Paper,
   Snackbar,
+  Tab,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
+  Tabs,
   Typography,
 } from '@mui/material';
 import { useCallback, useEffect, useState } from 'react';
+import { AdminOrders } from '@/components/AdminOrders';
 import { ProductFormDialog } from '@/components/ProductFormDialog';
 import { api, ApiError, Product, ProductInput } from '@/lib/api';
 import { formatCents } from '@/lib/money';
@@ -27,7 +30,7 @@ import { logout } from '@/store/authSlice';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { fetchProducts } from '@/store/productsSlice';
 
-/** Tela de administração: cadastrar e editar produtos (só para admin). */
+/** Tela de administração (só para admin): produtos e compras de todos os clientes. */
 export default function AdminPage() {
   const dispatch = useAppDispatch();
   const { user, token, hydrated } = useAppSelector((s) => s.auth);
@@ -38,6 +41,8 @@ export default function AdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Product | 'new' | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [tab, setTab] = useState<'produtos' | 'compras'>('produtos');
+  const handleUnauthorized = useCallback(() => dispatch(logout()), [dispatch]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -79,52 +84,63 @@ export default function AdminPage() {
 
   return (
     <>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, gap: 2 }}>
-        <Typography variant="h4" color="primary">
-          Produtos
-        </Typography>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing('new')}>
-          Novo produto
-        </Button>
-      </Box>
+      <Typography variant="h4" color="primary" sx={{ mb: 1 }}>
+        Administração
+      </Typography>
+      <Tabs value={tab} onChange={(_, value) => setTab(value)} sx={{ mb: 3 }}>
+        <Tab value="produtos" label="Produtos" />
+        <Tab value="compras" label="Compras dos clientes" />
+      </Tabs>
 
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-
-      {loading && products.length === 0 ? (
-        <Box sx={{ display: 'grid', placeItems: 'center', py: 8 }}>
-          <CircularProgress />
-        </Box>
+      {tab === 'compras' ? (
+        <AdminOrders token={token!} onUnauthorized={handleUnauthorized} />
       ) : (
-        <TableContainer component={Paper} variant="outlined">
-          <Table>
-            <TableHead>
-              <TableRow>
-                <TableCell>Nº</TableCell>
-                <TableCell>Nome</TableCell>
-                <TableCell align="right">Preço</TableCell>
-                <TableCell align="right">Estoque</TableCell>
-                <TableCell align="right">Ações</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {products.map((product) => (
-                <TableRow key={product.id} hover>
-                  <TableCell>{product.id}</TableCell>
-                  <TableCell>{product.name}</TableCell>
-                  <TableCell align="right">{formatCents(product.priceCents)}</TableCell>
-                  <TableCell align="right">
-                    {product.stock > 0 ? product.stock : <Chip label="Esgotado" color="error" size="small" />}
-                  </TableCell>
-                  <TableCell align="right">
-                    <IconButton aria-label={`Editar ${product.name}`} onClick={() => setEditing(product)}>
-                      <EditIcon />
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+        <>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 3 }}>
+            <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing('new')}>
+              Novo produto
+            </Button>
+          </Box>
+
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+
+          {loading && products.length === 0 ? (
+            <Box sx={{ display: 'grid', placeItems: 'center', py: 8 }}>
+              <CircularProgress />
+            </Box>
+          ) : (
+            <TableContainer component={Paper} variant="outlined">
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Nº</TableCell>
+                    <TableCell>Nome</TableCell>
+                    <TableCell align="right">Preço</TableCell>
+                    <TableCell align="right">Estoque</TableCell>
+                    <TableCell align="right">Ações</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {products.map((product) => (
+                    <TableRow key={product.id} hover>
+                      <TableCell>{product.id}</TableCell>
+                      <TableCell>{product.name}</TableCell>
+                      <TableCell align="right">{formatCents(product.priceCents)}</TableCell>
+                      <TableCell align="right">
+                        {product.stock > 0 ? product.stock : <Chip label="Esgotado" color="error" size="small" />}
+                      </TableCell>
+                      <TableCell align="right">
+                        <IconButton aria-label={`Editar ${product.name}`} onClick={() => setEditing(product)}>
+                          <EditIcon />
+                        </IconButton>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </>
       )}
 
       {editing && (
