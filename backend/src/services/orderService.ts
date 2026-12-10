@@ -28,7 +28,7 @@ export type StockProblem = {
  * tudo roda dentro de uma transação do PostgreSQL; se qualquer passo lançar erro,
  * o Sequelize faz ROLLBACK e nada é gravado (nem a compra, nem a baixa de estoque).
  */
-export async function createOrder(input: CheckoutInput): Promise<OrderDTO> {
+export async function createOrder(userId: number, input: CheckoutInput): Promise<OrderDTO> {
   // 1. Junta itens repetidos (ex.: produto 1 duas vezes vira uma linha só com a soma).
   const requested = new Map<number, number>();
   for (const item of input.items) {
@@ -78,7 +78,7 @@ export async function createOrder(input: CheckoutInput): Promise<OrderDTO> {
     const totalCents = products.reduce((sum, p) => sum + p.priceCents * requested.get(p.id)!, 0);
 
     // 6. Registra a compra e os itens, com o nome e o preço unitário deste momento.
-    const order = await Order.create({ totalCents }, { transaction });
+    const order = await Order.create({ userId, totalCents }, { transaction });
     await OrderItem.bulkCreate(
       products.map((p) => ({
         orderId: order.id,
@@ -99,7 +99,7 @@ export async function createOrder(input: CheckoutInput): Promise<OrderDTO> {
   });
 
   // Transação confirmada (COMMIT). Devolve a compra completa.
-  return getOrder(orderId);
+  return getOrder(orderId, userId);
 }
 
 const includeItems = { model: OrderItem, as: 'items' };
@@ -119,9 +119,10 @@ function toOrderDTO(order: Order): OrderDTO {
   };
 }
 
-/** Histórico: compras mais recentes primeiro. */
-export async function listOrders(): Promise<OrderDTO[]> {
+/** Histórico do usuário: só as compras dele, mais recentes primeiro. */
+export async function listOrders(userId: number): Promise<OrderDTO[]> {
   const orders = await Order.findAll({
+    where: { userId },
     include: [includeItems],
     order: [
       ['createdAt', 'DESC'],
@@ -132,8 +133,10 @@ export async function listOrders(): Promise<OrderDTO[]> {
   return orders.map(toOrderDTO);
 }
 
-export async function getOrder(id: number): Promise<OrderDTO> {
-  const order = await Order.findByPk(id, {
+/** Uma compra do usuário. Compra de outra pessoa responde 404 (como se não existisse). */
+export async function getOrder(id: number, userId: number): Promise<OrderDTO> {
+  const order = await Order.findOne({
+    where: { id, userId },
     include: [includeItems],
     order: [[{ model: OrderItem, as: 'items' }, 'id', 'ASC']],
   });

@@ -1,47 +1,31 @@
 import request from 'supertest';
-import { createApp } from '../src/app';
-import { sequelize } from '../src/database/connection';
-import { migrator } from '../src/database/migrator';
-import { Order, OrderItem, Product } from '../src/models';
+import {
+  allStocks,
+  app,
+  authHeader,
+  closeDatabase,
+  Order,
+  OrderItem,
+  Product,
+  resetDatabase,
+  setupTestDatabase,
+  stockOf,
+  users,
+} from './helpers';
 
-const app = createApp();
+// Por padrão, as compras são feitas logado como a cliente Ana.
+const asAna = authHeader(users.ana);
+const asBruno = authHeader(users.bruno);
 
-// Produtos fixos para cada teste (ids 1, 2, 3, 4 porque reiniciamos a sequência).
-const fixtures = [
-  { name: 'Roteador Wi-Fi', priceCents: 34990, stock: 5 }, // id 1
-  { name: 'Fone Bluetooth', priceCents: 18990, stock: 2 }, // id 2
-  { name: 'Adesivo 10 centavos', priceCents: 10, stock: 10 }, // id 3
-  { name: 'Adesivo 20 centavos', priceCents: 20, stock: 10 }, // id 4
-  { name: 'Modem esgotado', priceCents: 27990, stock: 0 }, // id 5
-];
-
-async function stockOf(id: number) {
-  const product = await Product.findByPk(id);
-  return product!.stock;
-}
-
-async function allStocks() {
-  const products = await Product.findAll({ order: [['id', 'ASC']] });
-  return products.map((p) => p.stock);
-}
-
-beforeAll(async () => {
-  await migrator.up();
-});
-
-beforeEach(async () => {
-  await sequelize.query('TRUNCATE order_items, orders, products RESTART IDENTITY CASCADE');
-  await Product.bulkCreate(fixtures);
-});
-
-afterAll(async () => {
-  await sequelize.close();
-});
+beforeAll(setupTestDatabase);
+beforeEach(resetDatabase);
+afterAll(closeDatabase);
 
 describe('POST /orders (finalizar compra)', () => {
   it('registra a compra com sucesso e diminui o estoque', async () => {
     const res = await request(app)
       .post('/orders')
+      .set(asAna)
       .send({ items: [{ productId: 1, quantity: 2 }, { productId: 2, quantity: 1 }] });
 
     expect(res.status).toBe(201);
@@ -60,6 +44,7 @@ describe('POST /orders (finalizar compra)', () => {
   it('soma valores sem erro de arredondamento (0,10 + 0,20 = 0,30)', async () => {
     const res = await request(app)
       .post('/orders')
+      .set(asAna)
       .send({ items: [{ productId: 3, quantity: 1 }, { productId: 4, quantity: 1 }] });
 
     expect(res.status).toBe(201);
@@ -69,6 +54,7 @@ describe('POST /orders (finalizar compra)', () => {
   it('ignora preço e total enviados pelo frontend e usa os do banco', async () => {
     const res = await request(app)
       .post('/orders')
+      .set(asAna)
       .send({ totalCents: 1, items: [{ productId: 1, quantity: 1, priceCents: 1 }] });
 
     expect(res.status).toBe(201);
@@ -79,6 +65,7 @@ describe('POST /orders (finalizar compra)', () => {
   it('junta itens repetidos do mesmo produto', async () => {
     const res = await request(app)
       .post('/orders')
+      .set(asAna)
       .send({ items: [{ productId: 1, quantity: 1 }, { productId: 1, quantity: 2 }] });
 
     expect(res.status).toBe(201);
@@ -93,6 +80,7 @@ describe('POST /orders (finalizar compra)', () => {
     // Produto 1 tem estoque; produto 2 só tem 2 unidades e pedimos 3.
     const res = await request(app)
       .post('/orders')
+      .set(asAna)
       .send({ items: [{ productId: 1, quantity: 1 }, { productId: 2, quantity: 3 }] });
 
     expect(res.status).toBe(409);
@@ -108,7 +96,7 @@ describe('POST /orders (finalizar compra)', () => {
   });
 
   it('recusa produto esgotado', async () => {
-    const res = await request(app).post('/orders').send({ items: [{ productId: 5, quantity: 1 }] });
+    const res = await request(app).post('/orders').set(asAna).send({ items: [{ productId: 5, quantity: 1 }] });
 
     expect(res.status).toBe(409);
     expect(res.body.error).toContain('Modem esgotado');
@@ -118,7 +106,7 @@ describe('POST /orders (finalizar compra)', () => {
     // Fone tem 2 unidades. Disparamos 6 compras de 1 unidade ao mesmo tempo.
     const responses = await Promise.all(
       Array.from({ length: 6 }, () =>
-        request(app).post('/orders').send({ items: [{ productId: 2, quantity: 1 }] }),
+        request(app).post('/orders').set(asAna).send({ items: [{ productId: 2, quantity: 1 }] }),
       ),
     );
 
@@ -142,7 +130,7 @@ describe('POST /orders (finalizar compra)', () => {
 
     it.each(invalidBodies)('responde 400 para %s, sem alterar nada', async (_case, body) => {
       const before = await allStocks();
-      const res = await request(app).post('/orders').send(body as object);
+      const res = await request(app).post('/orders').set(asAna).send(body as object);
 
       expect(res.status).toBe(400);
       expect(typeof res.body.error).toBe('string');
@@ -153,6 +141,7 @@ describe('POST /orders (finalizar compra)', () => {
     it('responde 400 para JSON malformado', async () => {
       const res = await request(app)
         .post('/orders')
+        .set(asAna)
         .set('Content-Type', 'application/json')
         .send('{"items": [');
 
@@ -163,6 +152,7 @@ describe('POST /orders (finalizar compra)', () => {
       const before = await allStocks();
       const res = await request(app)
         .post('/orders')
+        .set(asAna)
         .send({ items: [{ productId: 1, quantity: 1 }, { productId: 999, quantity: 1 }] });
 
       expect(res.status).toBe(404);
@@ -175,10 +165,10 @@ describe('POST /orders (finalizar compra)', () => {
 
 describe('GET /orders (histórico)', () => {
   it('lista as compras com data, total e itens, mais recentes primeiro', async () => {
-    await request(app).post('/orders').send({ items: [{ productId: 1, quantity: 1 }] });
-    await request(app).post('/orders').send({ items: [{ productId: 3, quantity: 2 }] });
+    await request(app).post('/orders').set(asAna).send({ items: [{ productId: 1, quantity: 1 }] });
+    await request(app).post('/orders').set(asAna).send({ items: [{ productId: 3, quantity: 2 }] });
 
-    const res = await request(app).get('/orders');
+    const res = await request(app).get('/orders').set(asAna);
 
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(2);
@@ -188,53 +178,56 @@ describe('GET /orders (histórico)', () => {
   });
 
   it('mantém o preço da época mesmo se o produto mudar de preço depois', async () => {
-    await request(app).post('/orders').send({ items: [{ productId: 1, quantity: 1 }] });
+    await request(app).post('/orders').set(asAna).send({ items: [{ productId: 1, quantity: 1 }] });
     await Product.update({ priceCents: 99999 }, { where: { id: 1 } });
 
-    const res = await request(app).get('/orders');
+    const res = await request(app).get('/orders').set(asAna);
     expect(res.body[0].items[0].unitPriceCents).toBe(34990);
   });
 
   it('mantém o nome da época mesmo se o produto for renomeado depois', async () => {
-    await request(app).post('/orders').send({ items: [{ productId: 1, quantity: 1 }] });
+    await request(app).post('/orders').set(asAna).send({ items: [{ productId: 1, quantity: 1 }] });
     await Product.update({ name: 'Roteador novo' }, { where: { id: 1 } });
 
-    const res = await request(app).get('/orders');
+    const res = await request(app).get('/orders').set(asAna);
     expect(res.body[0].items[0].productName).toBe('Roteador Wi-Fi');
   });
 });
 
-describe('GET /products', () => {
-  it('lista os produtos com nome, preço e estoque, paginados', async () => {
-    const res = await request(app).get('/products');
+describe('login e dono da compra', () => {
+  it('recusa compra sem login (401) e não altera nada', async () => {
+    const before = await allStocks();
+    const res = await request(app).post('/orders').send({ items: [{ productId: 1, quantity: 1 }] });
 
-    expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ page: 1, pageSize: 12, total: fixtures.length, totalPages: 1 });
-    expect(res.body.items).toHaveLength(fixtures.length);
-    expect(res.body.items).toContainEqual({ id: 5, name: 'Modem esgotado', priceCents: 27990, stock: 0 });
+    expect(res.status).toBe(401);
+    expect(await allStocks()).toEqual(before);
+    expect(await Order.count()).toBe(0);
   });
 
-  it('devolve a página pedida', async () => {
-    // Ordem alfabética: Adesivo 10, Adesivo 20, Fone, Modem, Roteador
-    const res = await request(app).get('/products').query({ page: 2, pageSize: 2 });
+  it('recusa token inválido (401)', async () => {
+    const res = await request(app)
+      .get('/orders')
+      .set({ Authorization: 'Bearer token-falso' });
 
-    expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ page: 2, pageSize: 2, total: 5, totalPages: 3 });
-    expect(res.body.items.map((p: { name: string }) => p.name)).toEqual(['Fone Bluetooth', 'Modem esgotado']);
+    expect(res.status).toBe(401);
   });
 
-  it('responde 400 para paginação inválida', async () => {
-    expect((await request(app).get('/products').query({ page: 0 })).status).toBe(400);
-    expect((await request(app).get('/products').query({ pageSize: 500 })).status).toBe(400);
-    expect((await request(app).get('/products').query({ page: 'abc' })).status).toBe(400);
-  });
+  it('cada pessoa vê só as próprias compras', async () => {
+    const anaOrder = await request(app).post('/orders').set(asAna).send({ items: [{ productId: 1, quantity: 1 }] });
+    await request(app).post('/orders').set(asBruno).send({ items: [{ productId: 3, quantity: 1 }] });
 
-  it('filtra por nome sem diferenciar maiúsculas', async () => {
-    const res = await request(app).get('/products').query({ search: 'adesivo' });
+    const anaHistory = await request(app).get('/orders').set(asAna);
+    const brunoHistory = await request(app).get('/orders').set(asBruno);
 
-    expect(res.body.items.map((p: { name: string }) => p.name)).toEqual([
-      'Adesivo 10 centavos',
-      'Adesivo 20 centavos',
-    ]);
+    expect(anaHistory.body).toHaveLength(1);
+    expect(anaHistory.body[0].id).toBe(anaOrder.body.id);
+    expect(brunoHistory.body).toHaveLength(1);
+    expect(brunoHistory.body[0].items[0].productName).toBe('Adesivo 10 centavos');
+
+    // Bruno não consegue abrir a compra da Ana pelo id.
+    const other = await request(app).get(`/orders/${anaOrder.body.id}`).set(asBruno);
+    expect(other.status).toBe(404);
+    const own = await request(app).get(`/orders/${anaOrder.body.id}`).set(asAna);
+    expect(own.status).toBe(200);
   });
 });
