@@ -13,6 +13,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
+import Link from 'next/link';
 import { formatCents } from '@/lib/money';
 import { cartTotalCents, removeItem, setQuantity } from '@/store/cartSlice';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -25,6 +26,7 @@ export function CartPanel() {
   const items = useAppSelector((s) => s.cart.items);
   const { checkoutStatus, checkoutError } = useAppSelector((s) => s.orders);
   const loading = checkoutStatus === 'loading';
+  const user = useAppSelector((s) => s.auth.user);
 
   async function handleCheckout() {
     await dispatch(checkout());
@@ -91,17 +93,24 @@ export function CartPanel() {
         </Typography>
       </Box>
 
-      <Button
-        fullWidth
-        size="large"
-        variant="contained"
-        color="secondary"
-        disabled={items.length === 0 || loading}
-        onClick={handleCheckout}
-        startIcon={loading ? <CircularProgress size={18} color="inherit" /> : undefined}
-      >
-        {loading ? 'Finalizando...' : 'Finalizar compra'}
-      </Button>
+      {user ? (
+        <Button
+          fullWidth
+          size="large"
+          variant="contained"
+          color="secondary"
+          disabled={items.length === 0 || loading}
+          onClick={handleCheckout}
+          startIcon={loading ? <CircularProgress size={18} color="inherit" /> : undefined}
+        >
+          {loading ? 'Finalizando...' : 'Finalizar compra'}
+        </Button>
+      ) : (
+        // Comprar exige login; o carrinho continua salvo enquanto a pessoa entra.
+        <Button fullWidth size="large" variant="contained" color="secondary" component={Link} href="/entrar?next=/">
+          Entrar para finalizar
+        </Button>
+      )}
     </Paper>
   );
 }

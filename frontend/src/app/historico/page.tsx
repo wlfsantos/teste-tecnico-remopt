@@ -3,6 +3,7 @@
 import {
   Alert,
   Box,
+  Button,
   Card,
   CardContent,
   CircularProgress,
@@ -15,6 +16,7 @@ import {
   TableRow,
   Typography,
 } from '@mui/material';
+import Link from 'next/link';
 import { useEffect } from 'react';
 import { formatCents } from '@/lib/money';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -23,10 +25,28 @@ import { fetchOrders } from '@/store/ordersSlice';
 export default function HistoryPage() {
   const dispatch = useAppDispatch();
   const { history, historyStatus, historyError } = useAppSelector((s) => s.orders);
+  const { user, hydrated } = useAppSelector((s) => s.auth);
 
+  // Espera ler a sessão salva antes de buscar (senão pediria sem token).
   useEffect(() => {
-    dispatch(fetchOrders());
-  }, [dispatch]);
+    if (hydrated && user) dispatch(fetchOrders());
+  }, [dispatch, hydrated, user]);
+
+  if (hydrated && !user) {
+    return (
+      <Box sx={{ textAlign: 'center', py: 8 }}>
+        <Typography variant="h5" color="primary" gutterBottom>
+          Entre para ver suas compras
+        </Typography>
+        <Typography color="text.secondary" sx={{ mb: 3 }}>
+          Cada pessoa vê apenas o próprio histórico.
+        </Typography>
+        <Button variant="contained" component={Link} href="/entrar?next=/historico">
+          Entrar
+        </Button>
+      </Box>
+    );
+  }
 
   return (
     <>

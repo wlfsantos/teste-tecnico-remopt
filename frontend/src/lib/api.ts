@@ -34,6 +34,12 @@ export type Order = {
   items: OrderItem[];
 };
 
+export type User = { id: number; name: string; email: string; role: 'customer' | 'admin' };
+export type AuthResult = { token: string; user: User };
+
+/** Dados do formulário de produto (administração). */
+export type ProductInput = { name: string; priceCents: number; stock: number };
+
 /** O que o frontend manda para finalizar a compra: só ids e quantidades, nunca preços. */
 export type CheckoutItem = { productId: number; quantity: number };
 
@@ -46,12 +52,23 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+type RequestOptions = {
+  method?: string;
+  body?: unknown;
+  token?: string | null; // token JWT do usuário logado
+  headers?: Record<string, string>;
+};
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...options.headers };
+  if (options.token) headers.Authorization = `Bearer ${options.token}`;
+
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
-      ...init,
-      headers: { 'Content-Type': 'application/json', ...init?.headers },
+      method: options.method ?? 'GET',
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
       cache: 'no-store',
     });
   } catch {
@@ -67,12 +84,33 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  // Produtos (públicos)
   listProducts: ({ search, page, pageSize }: ProductQuery) => {
     const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
     if (search.trim()) params.set('search', search.trim());
     return request<ProductPage>(`/products?${params}`);
   },
-  listOrders: () => request<Order[]>('/orders'),
-  createOrder: (items: CheckoutItem[]) =>
-    request<Order>('/orders', { method: 'POST', body: JSON.stringify({ items }) }),
+
+  // Produtos (só administrador)
+  createProduct: (token: string, product: ProductInput) =>
+    request<Product>('/products', { method: 'POST', body: product, token }),
+  updateProduct: (token: string, id: number, product: ProductInput) =>
+    request<Product>(`/products/${id}`, { method: 'PUT', body: product, token }),
+
+  // Conta
+  register: (input: { name: string; email: string; password: string }) =>
+    request<AuthResult>('/auth/register', { method: 'POST', body: input }),
+  login: (input: { email: string; password: string }) =>
+    request<AuthResult>('/auth/login', { method: 'POST', body: input }),
+
+  // Compras (exigem login)
+  listOrders: (token: string) => request<Order[]>('/orders', { token }),
+  createOrder: (token: string, items: CheckoutItem[], idempotencyKey: string) =>
+    request<Order>('/orders', {
+      method: 'POST',
+      body: { items },
+      token,
+      // Mesma chave = mesma compra: se o pedido for reenviado, o backend não cria outra.
+      headers: { 'Idempotency-Key': idempotencyKey },
+    }),
 };

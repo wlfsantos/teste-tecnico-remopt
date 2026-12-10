@@ -1,5 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { api, ApiError, Order } from '@/lib/api';
+import { logout } from './authSlice';
+import { clearCart, ensureCheckoutKey } from './cartSlice';
 import type { RootState } from './index';
 
 type OrdersState = {
@@ -26,25 +28,36 @@ const initialState: OrdersState = {
  */
 export const checkout = createAsyncThunk<Order, void, { state: RootState; rejectValue: string }>(
   'orders/checkout',
-  async (_, { getState, rejectWithValue }) => {
-    const items = getState().cart.items.map((item) => ({
-      productId: item.productId,
-      quantity: item.quantity,
-    }));
+  async (_, { getState, dispatch, rejectWithValue }) => {
+    const token = getState().auth.token;
+    if (!token) return rejectWithValue('Entre na sua conta para finalizar a compra.');
+
+    // Chave de idempotência: a mesma enquanto o carrinho não mudar.
+    // Se este pedido for reenviado (duplo clique, nova tentativa), o backend devolve a mesma compra.
+    dispatch(ensureCheckoutKey());
+    const { items: cartItems, checkoutKey } = getState().cart;
+    const items = cartItems.map((item) => ({ productId: item.productId, quantity: item.quantity }));
+
     try {
-      return await api.createOrder(items);
+      const order = await api.createOrder(token, items, checkoutKey!);
+      dispatch(clearCart()); // compra feita: esvazia o carrinho
+      return order;
     } catch (error) {
+      if (error instanceof ApiError && error.status === 401) dispatch(logout());
       return rejectWithValue(error instanceof ApiError ? error.message : 'Erro ao finalizar a compra.');
     }
   },
 );
 
-export const fetchOrders = createAsyncThunk<Order[], void, { rejectValue: string }>(
+export const fetchOrders = createAsyncThunk<Order[], void, { state: RootState; rejectValue: string }>(
   'orders/fetchHistory',
-  async (_, { rejectWithValue }) => {
+  async (_, { getState, dispatch, rejectWithValue }) => {
+    const token = getState().auth.token;
+    if (!token) return rejectWithValue('Entre na sua conta para ver suas compras.');
     try {
-      return await api.listOrders();
+      return await api.listOrders(token);
     } catch (error) {
+      if (error instanceof ApiError && error.status === 401) dispatch(logout());
       return rejectWithValue(error instanceof ApiError ? error.message : 'Erro ao carregar o histórico.');
     }
   },
@@ -62,6 +75,8 @@ const ordersSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      // Ao sair da conta, esquece o histórico de quem estava logado.
+      .addCase(logout, () => initialState)
       .addCase(checkout.pending, (state) => {
         state.checkoutStatus = 'loading';
         state.checkoutError = null;
